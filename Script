@@ -1,0 +1,153 @@
+local player = game.Players.LocalPlayer
+local rs = game:GetService("ReplicatedStorage")
+local runService = game:GetService("RunService")
+
+-- Função para carregar RayField
+local success, Rayfield = pcall(function()
+    return loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+end)
+if not success or not Rayfield then
+    warn("Não foi possível carregar RayField.")
+    return
+end
+
+-- Espera o RayField estar totalmente carregado
+repeat wait() until Rayfield.IsLoaded and Rayfield.IsLoaded()
+
+-- Nome do modelo em ReplicatedStorage
+local MODEL_NAME = "Korblox_Local"
+local attachedClones = {}
+
+-- Função para criar weld entre partes
+local function weldPartTo(part, characterPart)
+    local weld = Instance.new("Motor6D")
+    weld.Name = "LocalKorbloxWeld"
+    weld.Part0 = characterPart
+    weld.Part1 = part
+    local ok, c0 = pcall(function() return characterPart.CFrame:ToObjectSpace(part.CFrame) end)
+    weld.C0 = ok and c0 or CFrame.new()
+    weld.C1 = CFrame.new()
+    weld.Parent = characterPart
+    return weld
+end
+
+-- Função para anexar modelo ao personagem
+local function attachModelToCharacter(model, character)
+    local clone = model:Clone()
+    clone.Name = model.Name .. "_ClientClone"
+    clone.Parent = workspace
+    local partsAttached = {}
+
+    local mapping = {
+        LeftLowerLeg = {"LeftLegMesh","LeftLowerPart","LeftKorblox","LeftLeg"},
+        RightLowerLeg = {"RightLegMesh","RightLowerPart","RightKorblox","RightLeg"},
+    }
+
+    for charPartName, possibleNames in pairs(mapping) do
+        local charPart = character:FindFirstChild(charPartName) or character:FindFirstChild("LeftLeg") or character:FindFirstChild("RightLeg")
+        if charPart and charPart:IsA("BasePart") then
+            for _, name in ipairs(possibleNames) do
+                local attachPart = clone:FindFirstChild(name, true)
+                if attachPart and attachPart:IsA("BasePart") then
+                    pcall(function()
+                        attachPart.CFrame = charPart.CFrame
+                        attachPart.Anchored = false
+                    end)
+                    weldPartTo(attachPart, charPart)
+                    partsAttached[#partsAttached + 1] = attachPart
+                    break
+                end
+            end
+        end
+    end
+
+    if #partsAttached == 0 then
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if clone.PrimaryPart then
+                pcall(function()
+                    clone:SetPrimaryPartCFrame(hrp.CFrame * CFrame.new(0, -1, 0))
+                end)
+                weldPartTo(clone.PrimaryPart, hrp)
+                partsAttached[#partsAttached + 1] = clone.PrimaryPart
+            else
+                local anyPart
+                for _, v in ipairs(clone:GetDescendants()) do
+                    if v:IsA("BasePart") then anyPart = v; break end
+                end
+                if anyPart then
+                    pcall(function()
+                        anyPart.CFrame = hrp.CFrame * CFrame.new(0, -1, 0)
+                        anyPart.Anchored = false
+                    end)
+                    weldPartTo(anyPart, hrp)
+                    partsAttached[#partsAttached + 1] = anyPart
+                end
+            end
+        end
+    end
+
+    attachedClones[character] = clone
+    return clone
+end
+
+-- Função para remover modelo anexado
+local function detachModelFromCharacter(character)
+    local clone = attachedClones[character]
+    if clone and clone.Parent then
+        clone:Destroy()
+    end
+    attachedClones[character] = nil
+end
+
+-- Função toggle para botão
+local function toggleKorbloxLocal()
+    if not player then return end
+    local character = player.Character or player.CharacterAdded:Wait()
+    if attachedClones[character] then
+        detachModelFromCharacter(character)
+        return
+    end
+
+    local model = rs:FindFirstChild(MODEL_NAME)
+    if not model then
+        Rayfield:Notify({
+            Title = "Erro",
+            Content = "Coloque um modelo '"..MODEL_NAME.."' em ReplicatedStorage antes de usar.",
+            Duration = 4
+        })
+        return
+    end
+
+    attachModelToCharacter(model, character)
+end
+
+-- Cria janela e botão no RayField
+local Window = Rayfield:CreateWindow({
+    Name = "Cosméticos Locais",
+    LoadingTitle = "Cosméticos Locais",
+    LoadingSubtitle = "Equip localmente"
+})
+
+Window:CreateSection("Aparência")
+
+Window:CreateButton({
+    Name = "Equip Korblox (Local)",
+    Callback = function()
+        toggleKorbloxLocal()
+    end
+})
+
+-- Limpeza ao mudar de personagem
+player.CharacterAdded:Connect(function(char)
+    for k,v in pairs(attachedClones) do
+        if v and v.Parent then v:Destroy() end
+    end
+    attachedClones = {}
+end)
+
+Rayfield:Notify({
+    Title = "Ready",
+    Content = "Botão 'Equip Korblox (Local)' carregado.",
+    Duration = 3
+})
